@@ -153,7 +153,7 @@ export function stepGame(state, dt) {
   if (wasPressed("KeyF")) {
     if (state.inv.counts.coconut > 0) {
       state.inv.counts.coconut -= 1;
-      p.hunger = Math.min(100, p.hunger + 12);
+      p.hunger = Math.min(100, p.hunger + 16);
       p.thirst = Math.min(100, p.thirst + 18);
       say(state, "Kelapa: lapar dan haus mereda.");
     } else if (state.inv.counts.fish > 0) {

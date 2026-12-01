@@ -28,9 +28,12 @@ export function protectionFactor(inv) {
 export function updatePlayer(state, dt) {
   const p = state.player;
   const world = state.world;
-  if (wasPressed("KeyC")) p.crouch = !p.crouch;
+  // With the craft panel open the hands are on the work, not the feet:
+  // navigation keys must not walk the survivor away from the bench.
+  const handsBusy = state.craftOpen === true;
+  if (wasPressed("KeyC") && !handsBusy) p.crouch = !p.crouch;
 
-  const mv = moveVector();
+  const mv = handsBusy ? { x: 0, y: 0 } : moveVector();
   p.moving = mv.x !== 0 || mv.y !== 0;
   const wantRun = isDown("ShiftLeft") || isDown("ShiftRight");
   p.running = wantRun && p.moving && !p.crouch && p.stamina > 2;

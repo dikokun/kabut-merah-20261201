@@ -37,7 +37,10 @@ export function updatePlayer(state, dt) {
   p.moving = mv.x !== 0 || mv.y !== 0;
   const wantRun = isDown("ShiftLeft") || isDown("ShiftRight");
   p.running = wantRun && p.moving && !p.crouch && p.stamina > 2;
-  if (p.moving) p.facing = Math.atan2(mv.y, mv.x);
+  // Movement steers the body — except mid-swing: a strike keeps the
+  // facing the mouse gave it until the swing ends, so a survivor who
+  // kites one way and clicks the other is seen to hit where he aimed.
+  if (p.moving && p.swingT <= 0) p.facing = Math.atan2(mv.y, mv.x);
 
   let speed = PLAYER_SPEED * (p.crouch ? CROUCH_MULT : p.running ? RUN_MULT : 1);
   if (isWater(world, p.x, p.y)) speed *= 0.55;

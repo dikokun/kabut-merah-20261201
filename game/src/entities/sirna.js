@@ -3,6 +3,7 @@
 // through the group like a rumour.
 
 import { NOISE_RADIUS } from "../config.js";
+import { sfx } from "../audio.js";
 
 export function createSirna(x, y, rng) {
   return {
@@ -48,6 +49,7 @@ export function updateSirna(state, dt, rng) {
     const dPlayer = Math.hypot(p.x - s.x, p.y - s.y);
 
     // Senses.
+    const prevMode = s.mode;
     if (sees(state, s, night)) {
       if (s.mode !== "hunt") propagateAlert(state, s);
       s.mode = "hunt"; s.tx = p.x; s.ty = p.y;
@@ -55,6 +57,11 @@ export function updateSirna(state, dt, rng) {
       const h = hear(state, s, night);
       if (h === true) { s.mode = "alert"; s.tx = p.x; s.ty = p.y; s.searchT = 3; }
       else if (h === "event") { s.mode = "alert"; s.searchT = 3; }
+    }
+    if (prevMode === "shamble" && s.mode !== "shamble"
+      && state.time - (state._lastScreech || -9) > 2.5) {
+      sfx.screech();
+      state._lastScreech = state.time;
     }
 
     // Behaviour.

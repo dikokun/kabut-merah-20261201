@@ -14,6 +14,7 @@ import { createInventory, addItem } from "./inventory.js";
 import { RECIPES, canCraft, applyCraft } from "./crafting.js";
 import { spawnSirna, updateSirna, hitSirna, drawSirna } from "./entities/sirna.js";
 import { isDown, wasPressed, mouse } from "./input.js";
+import { initAudio, toggleMute, sfx } from "./audio.js";
 import { drawHUD, drawTitle, drawEnd } from "./hud.js";
 import { drawWorld } from "./world.js";
 
@@ -61,7 +62,7 @@ export function stepGame(state, dt) {
   state.messages = state.messages.filter((m) => m.t > 0);
 
   if (state.screen === "title") {
-    if (wasPressed("Enter") || wasPressed("Space")) state.screen = "play";
+    if (wasPressed("Enter") || wasPressed("Space")) { state.screen = "play"; initAudio(); }
     return null;
   }
   if (state.screen === "over" || state.screen === "won") {
@@ -75,8 +76,9 @@ export function stepGame(state, dt) {
   // Clock and the fog's dawn advance.
   const event = advanceCycle(state.cycle, dt);
   if (event === "dawn") {
-    if (state.beaconLit) { state.screen = "won"; return null; }
-    if (state.cycle.day > DAY_LIMIT) { state.screen = "over"; state.endReason = "fog"; return null; }
+    if (state.beaconLit) { state.screen = "won"; sfx.won(); return null; }
+    if (state.cycle.day > DAY_LIMIT) { state.screen = "over"; state.endReason = "fog"; sfx.over(); return null; }
+    sfx.dawn();
     spreadFog(state.fog, state.cycle.day, state.rng);
     say(state, `Fajar hari ke-${state.cycle.day}: kabut menyebar dari kawah. Angin ke ${state.fog.wind.name}.`);
   }
@@ -117,6 +119,7 @@ export function stepGame(state, dt) {
             node.amount -= y;
             if (node.amount <= 0) node.respawnT = 45;
             addItem(state.inv, node.kind, y);
+            sfx.gather();
             say(state, `+${y} ${NODE_NAMES[node.kind]}`);
             state.gatherT = 0;
           }
@@ -136,6 +139,7 @@ export function stepGame(state, dt) {
       Math.hypot(console_.x - p.x, console_.y - p.y) < 90) {
     state.inv.beaconFuel -= 1;
     state.beaconLit = true;
+    sfx.beacon();
     say(state, "SUAR MENYALA! Bertahanlah sampai fajar — mereka datang.");
     for (let i = 0; i < 6; i++) {
       const s = state.sirna[(i * 3) % state.sirna.length];
@@ -155,20 +159,23 @@ export function stepGame(state, dt) {
       state.inv.counts.coconut -= 1;
       p.hunger = Math.min(100, p.hunger + 16);
       p.thirst = Math.min(100, p.thirst + 18);
+      sfx.eat();
       say(state, "Kelapa: lapar dan haus mereda.");
     } else if (state.inv.counts.fish > 0) {
       state.inv.counts.fish -= 1;
       p.hunger = Math.min(100, p.hunger + 28);
+      sfx.eat();
       say(state, "Ikan bakar seadanya: lapar mereda.");
     }
   }
-  if (wasPressed("KeyR") && useBandage(state)) say(state, "Perban dipasang. Luka menutup perlahan.");
-  if (wasPressed("KeyT") && useTonic(state)) say(state, "Tonik diminum. Napas panjang, langkah ringan.");
+  if (wasPressed("KeyR") && useBandage(state)) { sfx.eat(); say(state, "Perban dipasang. Luka menutup perlahan."); }
+  if (wasPressed("KeyT") && useTonic(state)) { sfx.eat(); say(state, "Tonik diminum. Napas panjang, langkah ringan."); }
 
   // Noise traps.
   if (wasPressed("KeyX") && state.inv.traps > 0) {
     state.inv.traps -= 1;
     state.traps.push({ x: p.x, y: p.y, active: 0 });
+    sfx.place();
     say(state, "Perangkap bunyi dipasang.");
   }
   state.noiseEvents = [];
@@ -178,6 +185,7 @@ export function stepGame(state, dt) {
       state.noiseEvents.push({ x: tr.x, y: tr.y, r: 330 });
     } else if (state.sirna.some((s) => !s.dead && Math.hypot(s.x - tr.x, s.y - tr.y) < 95)) {
       tr.active = 6;
+      sfx.trap();
       say(state, "Perangkap bunyi MELEDAK — para Sirna berbalik ke sana!");
     }
   }
@@ -189,6 +197,7 @@ export function stepGame(state, dt) {
     const wx = cam.x + mouse.x, wy = cam.y + mouse.y;
     p.facing = Math.atan2(wy - p.y, wx - p.x);
     p.swingT = 0.22;
+    sfx.swing();
     const spear = state.inv.gear.spear, machete = state.inv.gear.machete;
     const reach = spear ? 62 : machete ? 48 : 32;
     const dmg = spear ? 25 : machete ? 18 : 6;
@@ -199,7 +208,7 @@ export function stepGame(state, dt) {
       if (d > reach + s.r) continue;
       let diff = Math.abs(Math.atan2(s.y - p.y, s.x - p.x) - p.facing) % (Math.PI * 2);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff < 1.15) hitSirna(state, s, dmg);
+      if (diff < 1.15) { hitSirna(state, s, dmg); sfx.hit(); }
     }
   }
 
@@ -212,19 +221,33 @@ export function stepGame(state, dt) {
       const recipe = RECIPES[state.craftSel];
       if (canCraft(recipe, state.inv, world, p)) {
         applyCraft(recipe, state.inv);
+        sfx.craft();
         say(state, `Dibuat: ${recipe.name}. ${recipe.answers}.`);
       } else {
+        sfx.fail();
         say(state, "Belum bisa dibuat — cek bahan dan tempat perajinnya.");
       }
     }
   }
   if (wasPressed("KeyM")) state.showMap = !state.showMap;
+  if (wasPressed("KeyN")) {
+    const nowMuted = toggleMute();
+    say(state, nowMuted ? "Suara dimatikan." : "Suara dinyalakan.");
+  }
 
   updateSirna(state, dt, state.rng);
+
+  if (state._prevHealth !== undefined && p.health < state._prevHealth
+    && state.time - (state._lastHurtSfx || -9) > 0.3) {
+    sfx.hurt();
+    state._lastHurtSfx = state.time;
+  }
+  state._prevHealth = p.health;
 
   if (p.dead) {
     state.screen = "over";
     state.endReason = p.turned ? "turned" : "dead";
+    sfx.over();
   }
   return null;
 }
